@@ -1,0 +1,92 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+
+# Constants
+G = 0.75
+dt = 0.01
+num_steps = 500
+eps = 0.75
+
+# Define N-body system
+N = 20
+#np.random.seed(47)
+positions = np.random.rand(N, 2) * 20 - 10
+print(positions)
+
+central_mass = 5000
+central_position = np.array([0, 0])
+central_velocity = np.array([0, 0])
+
+# Calculate initial velocities for orbital motion
+velocities = np.zeros((N, 2))
+for i in range(N):
+    r = np.linalg.norm(positions[i]) 
+    v = np.sqrt(G * central_mass / r) 
+    velocities[i] = np.array([-positions[i, 1], positions[i, 0]]) * v / r
+
+positions = np.vstack([central_position, positions])
+velocities = np.vstack([central_velocity, velocities])
+masses = np.append(central_mass, np.random.rand(N) * 500 + 1)
+print(masses)
+
+# Store trails for all bodies
+trails = [[] for _ in range(N + 1)]  
+
+# Track maximum distance for zoom-out behavior
+max_distance = 10  
+
+def compute_forces(positions, masses):
+    forces = np.zeros_like(positions)
+    for i in range(N + 1):
+        for j in range(i + 1, N + 1):
+            diff = positions[j] - positions[i]
+            distance = np.linalg.norm(diff) + eps  
+            force_magnitude = G * masses[i] * masses[j] / distance**2
+            force = force_magnitude * (diff / distance)
+            forces[i] += force
+            forces[j] -= force 
+    
+    #forces[0] = 0  
+    return forces
+
+# Animation setup
+fig, ax = plt.subplots()
+scat = ax.scatter(positions[:, 0], positions[:, 1], s=masses * 0.05, c=['yellow'] + ['red'] * N)
+trail_lines = [ax.plot([], [], lw=1, alpha=0.6)[0] for _ in range(N + 1)]  
+
+def update(frame):
+    global positions, velocities, max_distance
+
+    forces = compute_forces(positions, masses)
+    velocities += forces / masses[:, np.newaxis] * dt
+    positions += velocities * dt
+
+    velocities *= 0.9995  
+
+
+    #positions[0] = central_position  
+
+    for i in range(N + 1):
+        trails[i].append(positions[i].copy())
+
+
+    scat.set_offsets(positions)
+
+    for i in range(N + 1):
+        trail_data = np.array(trails[i])
+        trail_lines[i].set_data(trail_data[:, 0], trail_data[:, 1])
+
+    current_max = np.max(np.abs(positions[1:])) * 1.2
+    if current_max > max_distance:
+        max_distance = current_max
+        ax.set_xlim(-max_distance, max_distance)
+        ax.set_ylim(-max_distance, max_distance)
+
+    return *trail_lines, scat
+
+ani = animation.FuncAnimation(fig, update, frames=num_steps, interval=1, blit=False)
+
+
+
+plt.show()
